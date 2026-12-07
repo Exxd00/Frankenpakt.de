@@ -14,11 +14,9 @@ export function mountBusinessInquiry(form,params,callback) {
   const initialService=toggle.checked ? businessProjects[project].service : '';
   function update(){
     fields.hidden=fields.disabled=!toggle.checked;
-    company.required=toggle.checked&&!callback;
-    form.querySelector('#business-name-rule').textContent=callback?'(optional)':'*';
     options.hidden=callback;
     options.querySelectorAll('input,textarea').forEach(input=>{input.disabled=callback;});
-    if(businessProjects[project].service && service.value && businessProjects[project].service!==service.value)project='firmenkunden';
+    if(businessProjects[project].service && businessProjects[project].service!==service.value)project='firmenkunden';
     fields.querySelector('legend').textContent=businessProjects[project].label;
     service.querySelector('[value="umzug"]').textContent=toggle.checked?'Büro- oder Firmenumzug':originalMove;
     service.querySelector('[value="transport"]').textContent=toggle.checked?'Transport von Inventar':originalTransport;

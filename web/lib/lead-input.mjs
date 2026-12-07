@@ -30,12 +30,14 @@ export function mobileNumber(phone){
 // Keep the service identifiers from older form submissions for receipt replays.
 const formerTopics = new Map([['sofa','entsorgung'],['keller','entruempelung'],['kleinumzug','umzug']]);
 function businessInquiry(input,service,requestedService){
-  if(!input || typeof input!=='object' || Array.isArray(input) || typeof input.project!=='string' || !Object.hasOwn(businessProjects,input.project))
+  if(!input || typeof input!=='object' || Array.isArray(input))
     throw new InputError('Firmenvorhaben bitte prüfen.');
-  const intended=businessProjects[input.project].service;
+  const project=string(input.project,80,'Firmenvorhaben')||'firmenkunden';
+  if(!Object.hasOwn(businessProjects,project))throw new InputError('Firmenvorhaben bitte prüfen.');
+  const intended=businessProjects[project].service;
   const selected=service==='rueckruf'?requestedService:service;
-  if(intended && selected && selected!==intended)throw new InputError('Firmenvorhaben und Leistung passen nicht zusammen.');
-  const business={project:input.project,company:string(input.company,140,'Unternehmen',{required:service!=='rueckruf'})};
+  if(intended && selected && selected!=='unbekannt' && selected!==intended)throw new InputError('Firmenvorhaben und Leistung passen nicht zusammen.');
+  const business={project,company:string(input.company,140,'Unternehmen')};
   if(service==='rueckruf')return business;
   for(const [key,max,label] of [['reference',80,'Projekt- oder Objektnummer'],['recipient',160,'Angebotsempfänger'],['logistics',420,'Organisation vor Ort'],['offerBy',10,'Angebotsfrist']]){
     const entered=string(input[key],max,label);
@@ -51,9 +53,11 @@ function businessInquiry(input,service,requestedService){
 export function validate(body){
   if(!body||Array.isArray(body)||typeof body!=='object')throw new InputError('Anfrage bitte prüfen.');
   if(body.website)throw new InputError('Anfrage bitte prüfen.');
-  const {service,contactMethod,requestId}=body;
+  const {contactMethod,requestId}=body;
+  const service=string(body.service,40,'Leistung')||'unbekannt';
   if(typeof requestId!=='string'||!requestIdPattern.test(requestId))throw new InputError('Anfragenummer ungültig.');
-  if(!services.has(service)||!contactMethods.has(contactMethod))throw new InputError('Leistung und Kontaktweg bitte prüfen.');
+  if(service!=='unbekannt'&&!services.has(service))throw new InputError('Leistung bitte prüfen.');
+  if(!contactMethods.has(contactMethod))throw new InputError('Kontaktweg bitte prüfen.');
   if(service==='rueckruf'&&contactMethod!=='phone')throw new InputError('Für einen Rückruf bitte eine Telefonnummer angeben.');
   let jobScope;
   if(Object.hasOwn(body,'jobScope')){
@@ -62,11 +66,11 @@ export function validate(body){
     const checked=validateJobScope(body.jobScope,scopeService);
     if(!checked.ok)throw new InputError(Object.values(checked.errors)[0]||'Auftragsdetails bitte prüfen.');
     jobScope=checked.value;
-    if((body.zipFrom && body.zipFrom!==jobScope.fields.fromZip)||(body.zipTo && body.zipTo!==jobScope.fields.toZip))
+    if((body.zipFrom && jobScope.fields.fromZip && body.zipFrom!==jobScope.fields.fromZip)||(body.zipTo && jobScope.fields.toZip && body.zipTo!==jobScope.fields.toZip))
       throw new InputError('Die Postleitzahlen müssen mit den Einsatzadressen übereinstimmen.');
   }
-  const zipFrom=string(jobScope?.fields.fromZip??body.zipFrom,5,'PLZ des Einsatzorts',{required:service!=='rueckruf'});
-  const zipTo=string(jobScope?.fields.toZip??body.zipTo,5,'Ziel-PLZ');
+  const zipFrom=string(jobScope?.fields.fromZip||body.zipFrom,5,'PLZ des Einsatzorts');
+  const zipTo=string(jobScope?.fields.toZip||body.zipTo,5,'Ziel-PLZ');
   if((zipFrom&&!/^\d{5}$/.test(zipFrom))||(zipTo&&!/^\d{5}$/.test(zipTo)))throw new InputError('Bitte eine fünfstellige PLZ angeben.');
   const name=string(body.name,120,'Name',{required:true});
   const phoneInput=string(body.phone,55,'Telefon',{required:contactMethod==='phone'});
@@ -75,7 +79,8 @@ export function validate(body){
   if((phoneInput&&!phone)||(email&&!emailPattern.test(email)))throw new InputError('Kontaktangabe bitte prüfen.');
   const contact=contactMethod==='phone'?phone:email;
   const details=string(body.details,2000,'Nachricht');
-  const timeframe=jobScope && service!=='rueckruf' ? summarizeJobTiming(jobScope) : string(body.timeframe,120,'Zeitraum');
+  const scopedTime=service!=='rueckruf' && summarizeJobTiming(jobScope);
+  const timeframe=scopedTime||string(body.timeframe,120,'Zeitraum');
   const source=sources.has(body.source)?body.source:'unbekannt';
   const lead={requestId:requestId.toLowerCase(),service,name,contactMethod,contact,zipFrom,zipTo,details,timeframe,source};
   if(contactMethod==='phone'&&email)lead.email=email;

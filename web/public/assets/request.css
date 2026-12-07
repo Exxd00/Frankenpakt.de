@@ -46,8 +46,8 @@
   .lead-form:has(#callback-window:not([hidden])) fieldset { margin-bottom: .55rem; padding-bottom: .6rem; }
   .lead-form:has(#callback-window:not([hidden])) .fine { margin-block: .6rem; }
 }
-.inquiry-files { margin-top:.85rem; padding:.55rem .8rem; border:1px solid #b6c2a7; border-radius:.85rem; background:#f3f4eb; }
-.inquiry-files summary { display:list-item; cursor:pointer; font-weight:650; padding:.45rem 0; color:#314b35; }
+.project-options,.inquiry-files { margin-top:.85rem; padding:.55rem .8rem; border:1px solid #b6c2a7; border-radius:.85rem; background:#f3f4eb; }
+.project-options>summary,.inquiry-files summary { display:list-item; cursor:pointer; font-weight:650; padding:.45rem 0; color:#314b35; }
 .inquiry-files summary small { font-weight:400; }
 .lead-form .business-toggle {display:flex;align-items:center;gap:.65rem;min-height:44px;margin-bottom:.55rem;cursor:pointer}
 .lead-form .business-toggle input[type="checkbox"] {width:1.25rem;height:1.25rem;min-height:0;flex:0 0 auto;margin:0;padding:0;accent-color:#365437}

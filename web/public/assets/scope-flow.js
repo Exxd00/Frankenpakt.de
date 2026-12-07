@@ -62,11 +62,11 @@ export function currentEstimate(service,scope) {
   return evaluateActualJob(currentFacts(service,scope),service);
 }
 
-export function completeDraft(service) {
+export function savedScope(service) {
   const value = readDraft(service);
   if (!value) return null;
   const checked = validateJobScope(value,service);
-  return checked.ok ? checked.value : null;
+  return checked.ok && Object.values(checked.value.fields).some(Boolean) ? checked.value : null;
 }
 
 export function offerContext(service,search) {
@@ -87,7 +87,7 @@ function textElement(tag,text,className) {
 
 function createEditor(host, service, isCalculator, getContext) {
   const privacy = textElement('p',(preview ? 'Vorschau: Bitte nur Beispieldaten eingeben. ' : '')+
-    'Ihre Auftragsdetails bleiben bis zur Anfrage in diesem Tab.','fine');
+    'Alle Angaben zum Auftrag sind freiwillig. Sie bleiben bis zum Absenden in diesem Tab.','fine');
   const status = textElement('p','','fine');
   status.setAttribute('role','status');
   const inner = document.createElement('div');
@@ -170,12 +170,20 @@ export function inquiryScope(host,service,getContext) {
   let editor;
   function select(next) {
     host.hidden = !services.has(next);
-    if (host.hidden) return;
+    if (host.hidden) {
+      host.replaceChildren();
+      editor=null;
+      return;
+    }
     if (editor) editor.restore(next);
     else editor = createEditor(host,next,false,getContext);
   }
   select(service);
-  return {select,validate:() => Boolean(editor?.validate()),getValue:() => editor?.getValue()};
+  return {select,validate:() => host.hidden || editor.validate(),getValue:() => {
+    if (host.hidden) return null;
+    const scope = editor.getValue();
+    return Object.keys(scope.fields).length || offerContext(scope.service,getContext()) ? scope : null;
+  }};
 }
 
 // Used only if a filled calculator draft cannot be written to tab storage.

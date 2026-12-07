@@ -62,13 +62,14 @@ test('company quote fields reach the private case and escaped staff email, separ
   assert.equal(msg.subject,'Firmenanfrage · Büroumzug');
   for(const phrase of ['Firma &lt;Büro&gt;','20.01.2027',business.reference,business.logistics,'Muster GmbH Einkauf'])assert.ok(msg.html.includes(phrase));
   assert.ok(!msg.html.includes('Firma <Büro>'));
-  assert.equal(await post({business:{...business,company:' '}}),400);
+  assert.equal(await post({business:{...business,company:' '}}),201);
+  assert.equal(submitted.at(-1).p_lead.business.company,'');
   assert.equal(await post({business:{...business,project:'hausverwaltung'}}),400);
   assert.equal(await post({business:{...business,offerBy:'2027-02-31'}}),400);
   assert.equal(await post({business:{...business,project:'toString'}}),400);
   assert.equal(await post({}),201);
-  assert.equal(submitted[1].p_lead.business,undefined);
-  assert.deepEqual(lead.priceOrientation,submitted[1].p_lead.priceOrientation);
+  assert.equal(submitted.at(-1).p_lead.business,undefined);
+  assert.deepEqual(lead.priceOrientation,submitted.at(-1).p_lead.priceOrientation);
 });
 test('company callback allows a short contact request and discards offer-only fields',async()=>{
   const {api,submitted}=endpoint();
@@ -93,12 +94,59 @@ test('cloud uses edited scope to derive the starting price and ignores an inject
   assert.equal((await api(request({...base,requestId:randomUUID()}))).status,201);
   assert.equal(submitted[1].p_lead.priceOrientation.estimatedCents,34800);
 });
-test('cloud gates editor-only QA and accepts only valid live callback or complete scoped inquiry',async()=>{
+test('cloud gates editor-only QA and accepts an ordinary service inquiry without a scope',async()=>{
   const {api,submitted}=endpoint();
   const callback={service:'rueckruf',requestId:randomUUID(),contactMethod:'phone',name:'Test',phone:'09110000001'};
   assert.equal((await api(request(callback,'pruefung'))).status,403);
-  assert.equal((await api(request({...callback,service:'umzug',zipFrom:'90453'}))).status,400);
-  const active=await api(request(callback));assert.equal(active.status,201);assert.equal(submitted.length,1);
+  assert.equal((await api(request({...callback,service:'umzug'}))).status,201);
+  const active=await api(request(callback));assert.equal(active.status,201);assert.equal(submitted.length,2);
   assert.equal((await endpoint(false).api(request(callback))).status,503);
   assert.equal((await api(request({},'flush'))).status,403);
+});
+
+test('contact alone reaches the same quote intake and email without a service, postal code, estimated price or company',async()=>{
+  const {api,submitted}=endpoint();
+  for(const [method,value] of [['phone','+499110000001'],['email','probe@example.invalid']]){
+    const input={requestId:randomUUID(),name:'Probe',contactMethod:method,[method]:value};
+    assert.equal((await api(request(input))).status,201);
+    const saved=submitted.at(-1).p_lead;
+    assert.equal(saved.contact,value);
+    assert.equal(saved.service,'unbekannt');
+    assert.equal(saved.zipFrom,'');
+    for(const field of ['jobScope','estimateFacts','priceOrientation','requestedService'])assert.equal(saved[field],undefined);
+    assert.equal(renderLeadMail({service:saved.service,person:saved}).subject,'Neue Anfrage');
+    assert.equal((await api(request({...input,service:''}))).status,201);
+    assert.equal(submitted.at(-1).p_fingerprint,submitted.at(-2).p_fingerprint);
+    assert.equal((await api(request({...input,name:''}))).status,400);
+    assert.equal((await api(request({...input,[method]:''}))).status,400);
+    assert.equal((await api(request({...input,business:{}}))).status,201);
+    const company=submitted.at(-1).p_lead;
+    assert.equal(renderLeadMail({service:company.service,person:company}).subject,'Firmenanfrage');
+  }
+});
+
+test('partially entered scope reaches staff and an invalid supplied postcode is rejected',async()=>{
+  const {api,submitted}=endpoint();
+  const base={requestId:randomUUID(),name:'Probe',contactMethod:'email',email:'probe@example.invalid',service:'umzug'};
+  const jobScope={version:1,service:'umzug',fields:{fromFloor:'ground',moveRooms:'3'}};
+  assert.equal((await api(request({...base,jobScope,zipFrom:'90453'}))).status,201);
+  const saved=submitted.at(-1).p_lead;
+  assert.equal(saved.jobScope.fields.moveRooms,'3');
+  assert.equal(saved.zipFrom,'90453');
+  assert.equal(saved.priceOrientation,undefined);
+  assert.match(renderLeadMail({service:saved.service,person:saved}).text,/3 Zimmer/);
+  assert.equal((await api(request({...base,jobScope,zipFrom:'94'}))).status,400);
+});
+
+test('a contact-only quote can include a file without choosing a service',async()=>{
+  const {api,submitted}=endpoint();
+  const form=new FormData();
+  form.append('inquiry',JSON.stringify({name:'Probe',requestId:randomUUID(),contactMethod:'email',email:'probe@example.invalid'}));
+  form.append('attachment',new Blob(['Inventar'],{type:'text/plain'}),'Liste.txt');
+  const response=await api(new Request('https://edge.invalid/frankenpakt-intake/leads',{
+    method:'POST',headers:{Origin:origin},body:form
+  }));
+  assert.equal(response.status,201);
+  assert.equal(submitted[0].p_lead.service,'unbekannt');
+  assert.deepEqual(submitted[0].p_files,[{name:'Liste.txt',mime:'text/plain',content:'SW52ZW50YXI='}]);
 });

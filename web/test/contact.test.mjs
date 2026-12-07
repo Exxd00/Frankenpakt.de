@@ -32,7 +32,7 @@ test('inquiries keep both supplied contact details and require only the preferre
 test('short callback, receipt and verified contact events are distinct and replay-safe',t=>{
   const store=openStore(':memory:');t.after(()=>store.close());
   const input=callback();
-  assert.throws(()=>validate({...input,service:'umzug'}));
+  assert.equal(validate({...input,service:'umzug'}).zipFrom,'');
   assert.throws(()=>validate({...input,zipFrom:'123'}));
   assert.throws(()=>validate({...input,contactMethod:'email',email:'test@example.invalid'}));
   const lead=validate(input);

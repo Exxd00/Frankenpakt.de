@@ -28,12 +28,12 @@ test('each supported service normalizes a scoped example and keeps address-speci
   }
 });
 
-test('retained goods can require a full destination while waste collection has its own scope',()=>{
+test('destination details for retained goods can be filled independently',()=>{
   const scope=exampleJobScope('entruempelung');
   const rows=readItems(scope.fields.items);
   rows.push({type:'box',quantity:'8',name:'Bücherkartons',destination:'give'});scope.fields.items=JSON.stringify(rows);
   Object.assign(scope.fields,{retainedTransport:'destination',loadWeightMode:'unknown',loadVolumeMode:'unknown'});
-  let result=validateJobScope(scope,scope.service);assert.ok(result.errors.toFloor);assert.ok(result.errors.toZip);
+  let result=validateJobScope(scope,scope.service);assert.equal(result.ok,true);
   for(const [k,v] of Object.entries(exampleJobScope('umzug').fields))if(k.startsWith('to'))scope.fields[k]=v;
   assert.equal(validateJobScope(scope,scope.service).ok,true);
   scope.fields.retainedTransport='onsite';result=validateJobScope(scope,scope.service);
@@ -42,7 +42,8 @@ test('retained goods can require a full destination while waste collection has i
 });
 test('conditional access and measurement fields are validated without inventing zero quantities',()=>{
   const scope=exampleJobScope();Object.assign(scope.fields,{fromFloor:'multi',fromLift:'part',fromCarry:'-1',loadWeight:'',dateEnd:'2027-02-28'});
-  const result=validateJobScope(scope,scope.service);for(const k of ['fromFloorItems','fromCarry','loadWeight','dateEnd'])assert.ok(result.errors[k],k);
+  const result=validateJobScope(scope,scope.service);
+  assert.deepEqual(Object.keys(result.errors).sort(),['dateEnd','fromCarry']);
   scope.fields.fromFloor='curb';scope.fields.loadWeightMode='unknown';
   const checked=validateJobScope(scope,scope.service);for(const k of ['fromLift','fromFloorItems','loadWeight'])assert.equal(Object.hasOwn(checked.value.fields,k),false,k);
 });
@@ -62,19 +63,46 @@ test('new requests never rely on customer labour even when restored from an old 
     if(clearanceServices.includes(service)){
       assert.ok(!defs.find(def=>def.key==='wasteRoute').options.some(([value])=>value==='self'));
       scope.fields.wasteRoute='self';
-      assert.ok(validateJobScope(scope,service).errors.wasteRoute);
+      assert.equal(validateJobScope(scope,service).value.fields.wasteRoute,'');
     }
   }
 });
 test('item counts and special handling details are bounded and invalid structured inputs are rejected',()=>{
   const scope=exampleJobScope();const row={type:'bulky',quantity:'1',name:'Massivholzschrank',size:'180 x 80 x 45',weight:'unbekannt'};
   scope.fields.items=JSON.stringify([row]);assert.equal(validateJobScope(scope,scope.service).ok,true);
-  for(const changes of [{type:'unlisted'},{quantity:'0'},{size:''},{weight:'viel'},{size:'ohne Angabe'},{unknown:'value'}]){
+  for(const changes of [{type:'unlisted'},{quantity:'0'},{weight:'viel'},{size:'ohne Angabe'},{unknown:'value'}]){
     scope.fields.items=JSON.stringify([{...row,...changes}]);assert.ok(validateJobScope(scope,scope.service).errors.items);
   }
   scope.fields.items='{}';assert.ok(validateJobScope(scope,scope.service).errors.items);
   assert.equal(validateJobScope({...scope,service:'entruempelung'},'umzug').ok,false);
   scope.fields.offeredPrice='42';assert.ok(validateJobScope(scope,scope.service).errors.scope);
+});
+test('all services accept an empty scope and show only the project details actually entered',()=>{
+  for(const service of [...movingServices,...clearanceServices]){
+    const empty={version:1,service,fields:{}};
+    assert.ok(validateJobScope(empty,service).ok);
+    assert.equal(summarizeJobScope(empty),'');
+    const items=JSON.stringify([{name:'Schrank'}, {}, {quantity:'2'}, {type:'bulky'}]);
+    const partial={...empty,fields:{items,fromFloor:'2',fromLift:'none'}};
+    const result=validateJobScope(partial,service);
+    assert.ok(result.ok,JSON.stringify(result.errors));
+    assert.equal(readItems(result.value.fields.items).length,3);
+    const text=summarizeJobScope(result.value);
+    assert.match(text,/Schrank/);assert.match(text,/Anzahl 2/);assert.match(text,/Kein nutzbarer Aufzug/);
+    assert.doesNotMatch(text,/undefined|NaN|Termin und Zeitfenster/);
+  }
+});
+test('partially known rooms and an end date can be submitted by themselves',()=>{
+  const service='entruempelung';
+  const scope={version:1,service,fields:{extent:'rooms',roomBreakdown:'[{"name":"Keller"},{"area":"6,5"},{"fill":"half"}]',dateMode:'range',dateEnd:'2027-03-05',wasteRoute:'provider'}};
+  assert.ok(validateJobScope(scope,service).ok);
+  const summary=summarizeJobScope(scope);
+  for(const phrase of ['Keller','6,5 m²','Etwa halb voll','Bis 05.03.2027'])assert.ok(summary.includes(phrase),phrase);
+  assert.doesNotMatch(summary,/undefined|NaN/);
+  for(const rows of [[{area:'0'}],[{fill:'invalid'}],[{extra:'x'}],[{name:5}],Array(31).fill({})]){
+    scope.fields.roomBreakdown=JSON.stringify(rows);
+    assert.ok(validateJobScope(scope,service).errors.roomBreakdown);
+  }
 });
 test('street requires a house number or a named landmark when unnumbered',()=>{
   const scope=exampleJobScope();

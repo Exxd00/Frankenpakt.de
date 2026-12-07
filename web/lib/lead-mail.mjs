@@ -55,11 +55,12 @@ function scopeDigest(person, service) {
   const rows = readItems(f.items);
   const items = rows.length ? rows : (facts?.items || []);
   const parts = [];
-  if (facts?.service === 'entruempelung') {
-    const rooms = facts.rooms.slice(0,3).map(room =>
-      brief(room.name)+' · '+numberFormat.format(Number(room.area))+' m² · '+fillLevels[room.fill]);
-    if (facts.rooms.length > 3) rooms.push('Weitere Räume im Vorgang: '+(facts.rooms.length-3));
-    parts.push(...rooms);
+  const rooms = facts?.service === 'entruempelung' ? facts.rooms : readItems(f.roomBreakdown);
+  if (rooms.length) {
+    parts.push(...rooms.slice(0,3).map(room => [
+      brief(room.name),room.area && brief(room.area).replace('.',',')+' m²',fillLevels[room.fill]
+    ].filter(Boolean).join(' · ')).filter(Boolean));
+    if (rooms.length > 3) parts.push('Weitere Räume im Vorgang: '+(rooms.length-3));
   } else if (f.areas) {
     parts.push([brief(f.areas), f.areaSqm && brief(f.areaSqm)+' m²', fillLevels[f.fill]].filter(Boolean).join(' · '));
   } else if (facts?.service === 'umzug') {
@@ -67,6 +68,11 @@ function scopeDigest(person, service) {
       facts.area !== 'unknown' && numberFormat.format(Number(facts.area))+' m²',
       facts.volume !== 'unknown' && numberFormat.format(Number(facts.volume))+' m³',
       facts.distance !== 'unknown' && numberFormat.format(Number(facts.distance))+' km'].filter(Boolean).join(' · '));
+  } else if (service==='umzug') {
+    const entered=[[f.moveRooms,'Zimmer'],[f.moveArea,'m²'],[f.loadVolume,'m³'],[f.moveDistance,'km']]
+      .filter(([value])=>value && !/^(?:unknown|unbekannt)$/i.test(value))
+      .map(([value,unit])=>brief(value)+' '+unit);
+    if(entered.length)parts.push(entered.join(' · '));
   }
   const inventory = items.slice(0,3).map(item => [brief(item.quantity),brief(item.name,72)].filter(Boolean).join(' × ')).filter(Boolean);
   if (inventory.length) parts.push(inventory.join(', '));
@@ -88,7 +94,11 @@ export function renderLeadMail(record) {
   const service = callback ? person.requestedService : record?.service;
   const serviceLabel = services.get(service) || '';
   const business=businessLines(person.business);
-  const title = business.length ? (callback?'Firmenrückruf gewünscht':'Firmenanfrage · '+(person.business.project==='firmenkunden'?serviceLabel:business[0][1])) : callback ? 'Rückruf gewünscht' : serviceLabel ? serviceLabel+' angefragt' : 'Neue Anfrage';
+  let title = callback ? 'Rückruf gewünscht' : serviceLabel ? serviceLabel+' angefragt' : 'Neue Anfrage';
+  if(business.length){
+    const projectLabel=person.business.project==='firmenkunden'?serviceLabel:business[0][1];
+    title=callback?'Firmenrückruf gewünscht':['Firmenanfrage',projectLabel].filter(Boolean).join(' · ');
+  }
   const ref = /^AN-[A-Z0-9-]{1,40}$/.test(record?.ref) ? record.ref : '';
   const subject = [title,ref].filter(Boolean).join(' · ');
   const preheader = callback ? 'Kontakt und gewünschte Rückrufzeit im Überblick.' : 'Kontakt und Eckdaten für das persönliche Angebot.';

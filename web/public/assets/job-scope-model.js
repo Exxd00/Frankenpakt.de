@@ -1,10 +1,10 @@
 import {scopePlanningLines,itemWeightKg} from './job-scope-planning.js';
-import {normalizeActualJob} from './actual-job.js';
+import {fillLevels} from './actual-job.js';
 
 export const movingServices = ['umzug','seniorenumzug','moebeltaxi','transport'];
 export const clearanceServices = ['entruempelung','entsorgung'];
 const services = [...movingServices,...clearanceServices];
-const field = (key,label,type='text',extra={}) => ({key,label,type,required:true,...extra});
+const field = (key,label,type='text',extra={}) => ({key,label,type,...extra});
 const select = (key,label,options,extra={}) => field(key,label,'select',{options,...extra});
 const integer = (key,label,min,max,extra={}) => field(key,label,'integer',{min,max,...extra});
 const textField = (key,label,maxLength,extra={}) => field(key,label,'text',{maxLength,...extra});
@@ -55,12 +55,12 @@ const hasRetained = f=>readItems(f.items).some(r=>['give','keep'].includes(r.des
 const inventoryFields = (isMove,service)=>{
  const haveLoad=f=>isMove||hasRetained(f);
  return [
-  field('items','Gegenstände und Mengen','items',{hint:isMove?'Gleiche Stücke können Sie in einer Position zusammenfassen.':service==='entruempelung'?'Unser Team übernimmt die vereinbarten Arbeiten vor Ort. Geben Sie für jedes Stück Menge und Verbleib an.':'Geben Sie je Position Menge und vorgesehenen Verbleib an.'}),
+  field('items','Gegenstände und Mengen','items',{hint:isMove?'Gleiche Stücke können Sie in einer Position zusammenfassen.':'Wenn Sie schon wissen, was bleiben oder mitgenommen werden soll, können Sie es hier vermerken.'}),
   ...(isMove?[
     ...(service==='umzug'?[
-      field('moveRooms','Anzahl der Räume','moveMetric',{required:false,metric:'rooms',hint:'Zum Beispiel 2 oder 2,5.'}),
-      field('moveArea','Fläche am bisherigen Standort (m²)','moveMetric',{required:false,hint:'Schätzwert oder „unbekannt“.'}),
-      field('moveDistance','Strecke von der Abholung zum Ziel (km)','moveMetric',{required:false,hint:'Schätzwert oder „unbekannt“.'})
+      field('moveRooms','Anzahl der Räume','moveMetric',{metric:'rooms',hint:'Zum Beispiel 2 oder 2,5.'}),
+      field('moveArea','Fläche am bisherigen Standort (m²)','moveMetric',{hint:'Schätzwert oder „unbekannt“.'}),
+      field('moveDistance','Strecke von der Abholung zum Ziel (km)','moveMetric',{hint:'Schätzwert oder „unbekannt“.'})
     ]:[]),
     checkboxes('tasks','Gewünschte Zusatzarbeiten',movingTasks),
     paragraph('taskDetails','Welche Möbel, Kartons oder Räume betrifft das?',400,{when:f=>Boolean(f.tasks)&&f.tasks!=='none',placeholder:'z. B. Schrank 250 cm abbauen und am Ziel aufbauen'}),
@@ -68,7 +68,7 @@ const inventoryFields = (isMove,service)=>{
     paragraph('stopDetails','Adresse und Zugang jedes Zwischenstopps',700,{when:f=>f.stops==='yes',hint:'Bitte pro Stopp Adresse, Geschoss, Aufzug, Parkmöglichkeit, Trageweg und die dortigen Stücke angeben.'})
   ]:[
     select('extent','Was soll bearbeitet werden?',[['items','Einzelne Gegenstände'],['rooms','Einzelne Räume oder Kellerabteile'],['unit','Gesamtes Objekt (Büro, Wohnung oder Haus)'],['other','Mehrere Teilflächen']]),
-    field('roomBreakdown','Räume, Fläche und Füllstand','rooms',{required:false,when:f=>f.extent==='rooms'}),
+    field('roomBreakdown','Räume, Fläche und Füllstand','rooms',{when:f=>f.extent==='rooms'}),
     textField('areas','Betroffene Räume oder Flächen',150,{placeholder:'z. B. Kellerabteil und Garage',when:f=>f.extent!=='rooms'||!f.roomBreakdown}),
     field('areaSqm','Betroffene Fläche insgesamt (m²)','decimal',{min:0.01,max:99999,when:f=>Boolean(f.extent)&&f.extent!=='items'&&!(f.extent==='rooms'&&f.roomBreakdown)}),
     select('fill','Wie voll sind die Räume ungefähr?',[
@@ -136,19 +136,15 @@ export function readItems(encoded) {
   try{const rows=JSON.parse(encoded);return Array.isArray(rows)&&rows.length<=50&&rows.every(plain)?rows:[];}catch{return [];}
 }
 export function itemError(rows,moving) {
-  if(!rows.length)return 'Bitte mindestens eine Position mit Menge und Gegenstand eintragen.';
   for(const [idx,row] of rows.entries()){
     const fail=msg=>'Position '+(idx+1)+' – '+msg;
     const allowed=['type','quantity','name','size','weight',...(moving?[]:['destination'])];
-    if(Object.keys(row).some(k=>!allowed.includes(k))||Object.values(row).some(v=>typeof v!=='string'||/[\u0000-\u001f]/.test(v)))return fail('Ungültige Angaben.');
-    if(!itemTypes.some(([v])=>v===row.type))return fail('Bitte Art auswählen.');
-    if(!/^[1-9]\d{0,3}$/.test(row.quantity||''))return fail('Bitte Anzahl zwischen 1 und 9999 eingeben.');
-    if(!row.name?.trim()||row.name.length>120)return fail('Bitte den Gegenstand benennen (bis 120 Zeichen).');
-    if(!moving&&!destinations.some(([v])=>v===row.destination))return fail('Bitte den Verbleib auswählen.');
+    if(Object.keys(row).some(k=>!allowed.includes(k))||Object.values(row).some(v=>typeof v!=='string'||/[\u0000-\u001f\u007f]/.test(v)))return fail('Ungültige Angaben.');
+    if(row.type&&!itemTypes.some(([v])=>v===row.type))return fail('Bitte die Art prüfen.');
+    if(row.quantity&&!/^[1-9]\d{0,3}$/.test(row.quantity))return fail('Bitte Anzahl zwischen 1 und 9999 eingeben.');
+    if(row.name?.length>120)return fail('Die Bezeichnung darf bis zu 120 Zeichen enthalten.');
+    if(row.destination&&!destinations.some(([v])=>v===row.destination))return fail('Bitte den Verbleib prüfen.');
     if(row.size?.length>80||row.weight?.length>40)return fail('Maße oder Gewicht bitte kürzer angeben.');
-    const needsSize=['furniture','bulky','appliance'].includes(row.type);
-    if(needsSize&&!row.size?.trim())return fail('Bitte ungefähre Maße angeben. Falls nicht ermittelbar, „unbekannt“ eintragen.');
-    if(row.type==='bulky'&&!row.weight?.trim())return fail('Bitte Gewicht schätzen oder „unbekannt“ eintragen.');
     if(row.size&&!/^unbekannt$/i.test(row.size.trim())){
       const dims=row.size.trim().replace(/^(?:ca\.?\s*|~\s*)/i,'').replace(/\s*cm$/i,'').split(/\s*[x×*]\s*/i);
       if(dims.length!==3||dims.some(n=>!/^\d+(?:[.,]\d+)?$/.test(n)||Number(n.replace(',','.'))<=0))return fail('Maße in cm eingeben, z. B. 180 × 80 × 45, oder „unbekannt“.');
@@ -159,15 +155,28 @@ export function itemError(rows,moving) {
   }
   return '';
 }
-function fieldError(d,value,fields,moving) {
-  if(!value)return d.required?'Bitte ausfüllen.':'';
-  if(d.type==='items')return itemError(readItems(value),moving);
-  if(d.type==='rooms'){
-    if(value.length>24000)return 'Bitte die Raumliste kürzen.';
-    let rooms;
-    try{rooms=JSON.parse(value);}catch{return 'Bitte die Raumliste prüfen.';}
-    return normalizeActualJob({service:'entruempelung',rooms},'entruempelung')?'':'Je Raum Bezeichnung, Fläche und Füllstand prüfen.';
+function cleanList(type,raw,moving) {
+  const isRoom=type==='rooms';
+  const invalid=isRoom?'Bitte die Raumliste prüfen.':'Bitte die Gegenstandsliste prüfen.';
+  let rows;
+  try { rows=JSON.parse(raw); } catch { return {error:invalid}; }
+  if(raw.length>24000||!Array.isArray(rows)||rows.length>(isRoom?30:50)||!rows.every(plain))return {error:invalid};
+  if(!isRoom){
+    const error=itemError(rows,moving);
+    if(error)return {error};
+  }else{
+    for(const row of rows){
+      if(Object.keys(row).some(k=>!['name','area','fill'].includes(k))||Object.values(row).some(v=>typeof v!=='string'||/[\u0000-\u001f\u007f]/.test(v)))return {error:invalid};
+      if(row.name?.length>120 || (row.fill&&!Object.hasOwn(fillLevels,row.fill)))return {error:invalid};
+      if(row.area&&(!/^\d{1,5}(?:[.,]\d{1,2})?$/.test(row.area)||Number(row.area.replace(',','.'))<0.01||Number(row.area.replace(',','.'))>99999))
+        return {error:'Bitte die Raumfläche als Zahl von 0,01 bis 99999 m² eingeben.'};
+    }
   }
+  const entered=rows.filter(row=>Object.values(row).some(v=>v.trim()));
+  if(!entered.length)return {value:''};
+  return {value:entered.length===rows.length?raw:JSON.stringify(entered)};
+}
+function fieldError(d,value,fields) {
   if(d.type==='moveMetric'&&value.toLowerCase()!=='unbekannt'&&value!=='unknown'){
     const n=Number(value.replace(',','.')),min=d.metric==='rooms'?0.5:d.key==='moveDistance'?0:0.01;
     if(!/^\d{1,5}(?:[.,]\d{1,2})?$/.test(value)||n<min||n>(d.metric==='rooms'?999:99999))return 'Bitte eine gültige Zahl eingeben.';
@@ -210,22 +219,35 @@ export function validateJobScope(input,expectedService) {
     if(typeof raw!=='string'||/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(raw)){
       errors[d.key]='Ungültiger Inhalt.';continue;
     }
-    fields[d.key]=raw.trim();
-    const error=fieldError(d,fields[d.key],fields,moving);
+    let entered=raw.trim();
+    fields[d.key]=entered;
+    if(!entered)continue;
+    if(d.type==='items'||d.type==='rooms'){
+      const list=cleanList(d.type,entered,moving);
+      if(list.error){errors[d.key]=list.error;continue;}
+      entered=list.value;
+      fields[d.key]=entered;
+      if(!entered)continue;
+    }
+    const error=fieldError(d,entered,fields);
     if(error)errors[d.key]=error;
    }
   }
   if (!moving&&!errors.items&&fields.wasteRoute) {
     const discard=readItems(fields.items).some(row=>row.destination==='discard');
-    if(discard === (fields.wasteRoute==='none')) errors.wasteRoute=discard?'Für die zur Entsorgung markierten Stücke bitte einen Entsorgungsweg angeben.':'Bitte die zu entsorgende Menge als Position ergänzen oder „Keine Abfälle“ wählen.';
+    if(discard && fields.wasteRoute==='none')errors.wasteRoute='Ein Stück ist zur Entsorgung markiert. Bitte den Verbleib oder die Angabe „Keine Abfälle“ prüfen.';
   }
   return {ok:Object.keys(errors).length===0,value,errors};
 }
 function formatDate(s){return validDate(s)?s.split('-').reverse().join('.'):'';}
 export function summarizeJobTiming(scope){
   const f=scope?.fields||{};
-  const date=f.dateMode==='fixed'?formatDate(f.date):f.dateMode==='range'?[formatDate(f.date),formatDate(f.dateEnd)].filter(Boolean).join(' bis '):f.dateMode==='flexible'?'Termin frei vereinbar':'';
-  const time=f.timeWindow==='specific'?f.exactTime:timeLabels.find(([k])=>k===f.timeWindow)?.[1];
+  const start=formatDate(f.date),end=formatDate(f.dateEnd);
+  let date='';
+  if(f.dateMode==='fixed')date=start||'Fester Wunschtag';
+  if(f.dateMode==='range')date=start&&end?start+' bis '+end:start?'Ab '+start:end?'Bis '+end:'Termin im Zeitraum';
+  if(f.dateMode==='flexible')date='Termin frei vereinbar';
+  const time=f.timeWindow==='specific'?f.exactTime||'Eigenes Zeitfenster':timeLabels.find(([k])=>k===f.timeWindow)?.[1];
   return [date,time].filter(Boolean).join(', ');
 }
 function optionLabel(options,key){return options?.find(([k])=>k===key)?.[1]||key;}
@@ -233,21 +255,27 @@ export function summarizeJobScope(scope){
   const {value}=validateJobScope(scope,scope?.service);
   const f=value.fields;
   const groups=jobSections(value.service).filter(s=>!s.when||s.when(f)).map(s=>{
-    if(s.key==='timing')return s.title+'\n'+summarizeJobTiming(value);
+    if(s.key==='timing'){
+      const timing=summarizeJobTiming(value);
+      return timing?s.title+'\n'+timing:'';
+    }
     const lines=[];
     for(const d of s.fields){
       if(!f[d.key])continue;
       if(d.type==='items'){
-        for(const r of readItems(f.items))lines.push([r.quantity+' × '+r.name,optionLabel(itemTypes,r.type),r.size&&'Maße (cm) '+r.size,r.weight&&'Gewicht/Stück (kg) '+r.weight,r.destination&&optionLabel(destinations,r.destination)].filter(Boolean).join(' · '));
+        for(const r of readItems(f.items)){
+          const item=r.name&&r.quantity?r.quantity+' × '+r.name:r.name||(r.quantity&&'Anzahl '+r.quantity);
+          lines.push([item,optionLabel(itemTypes,r.type),r.size&&'Maße (cm) '+r.size,r.weight&&'Gewicht/Stück (kg) '+r.weight,r.destination&&optionLabel(destinations,r.destination)].filter(Boolean).join(' · '));
+        }
       }else if(d.type==='rooms'){
-        for(const r of JSON.parse(f.roomBreakdown)) lines.push(r.name+' · '+r.area+' m² · '+({little:'leicht gefüllt',half:'halb gefüllt',most:'überwiegend gefüllt',full:'voll'}[r.fill] || r.fill));
+        for(const r of readItems(f.roomBreakdown))lines.push([r.name,r.area&&r.area+' m²',r.fill&&fillLevels[r.fill]].filter(Boolean).join(' · '));
       }else{
         const display=d.type==='multiple'?f[d.key].split(',').map(k=>optionLabel(d.options,k)).join(', '):optionLabel(d.options,f[d.key]);
         lines.push(d.label+' – '+display);
       }
     }
-    return s.title+'\n'+lines.join('\n');
-  });
+    return lines.length?s.title+'\n'+lines.join('\n'):'';
+  }).filter(Boolean);
   const planning=scopePlanningLines(value,readItems(f.items));
   if(planning.length)groups.push('Einsatzplanung\n'+planning.join('\n'));
   return groups.join('\n\n');

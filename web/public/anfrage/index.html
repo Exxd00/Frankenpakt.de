@@ -1,15 +1,35 @@
 <!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="strict-origin"><meta name="theme-color" content="#F7F5EF"><meta name="robots" content="noindex,follow"><meta name="description" content="Entrümpelung, Entsorgung oder Umzug in Nürnberg anfragen. Nennen Sie Inventar, Zugang und Termin und fügen Sie auf Wunsch Fotos bei."><title>Anfrage zu Entrümpelung, Entsorgung oder Umzug · FrankenPackt</title><link rel="icon" href="/assets/favicon.svg" type="image/svg+xml" sizes="any"><link rel="preload" href="/assets/bricolage.woff2" as="font" type="font/woff2" crossorigin><link rel="stylesheet" href="/assets/layout.css"><link rel="stylesheet" href="/assets/request.css"><script type="module" src="/assets/site.js"></script><script defer src="/assets/contact.js"></script><script type="module" src="/assets/metrics.js"></script></head><body><a class="skip" href="#inhalt">Zum Inhalt springen</a><header><div class="wrap mast"><a class="wordmark" href="/" aria-label="FrankenPackt, zur Startseite"><img src="/assets/marke.svg" alt="FrankenPackt" width="175" height="27"></a><button type="button" class="menutoggle js-only" aria-controls="primary" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg> Menü</button><nav aria-label="Hauptnavigation" id="primary"><a href="/raeumung/">Entrümpelung</a><a href="/entsorgung/">Entsorgung</a><a href="/umzug/">Umzüge</a><a href="/firmenkunden/">Für Firmen</a><a href="/preise/">Preise</a></nav><a class="button head-cta" href="/anfrage/" aria-current="page">Anfrage stellen</a></div></header><main id="inhalt" tabindex="-1"><section class="subhead inquiry-heading"><div class="wrap narrowhero">
     <nav class="crumb" aria-label="Brotkrumennavigation"><a href="/">Startseite</a><span aria-hidden="true">/</span><span>Anfrage</span></nav><h1 id="inquiry-title">Wobei brauchen<br><em>Sie Hilfe?</em></h1>
-    <p class="lead" id="inquiry-lead">Beschreiben Sie Ihr Vorhaben und wählen Sie, wie wir Sie erreichen. Sie entscheiden über den Auftrag, sobald Ihnen unser Angebot vorliegt.</p>
+    <p class="lead" id="inquiry-lead">Für Ihre Anfrage genügen Ihr Name und eine Telefonnummer oder E-Mail-Adresse. Angaben zum Auftrag und Fotos können Sie ergänzen.</p>
     <a class="inquiry-switch" id="inquiry-switch" hidden>Nur einen Rückruf anfragen</a>
   </div></section>
   <section class="wrap section form-layout"><div>
     <div id="form-mode" class="note compact" role="status">Vorschau: Bitte verwenden Sie nur Beispieldaten. Ihre Angaben bleiben in diesem Browser.</div>
     <noscript><p>Das Onlineformular benötigt JavaScript. Unsere Kontaktangaben finden Sie im <a href="/impressum/">Impressum</a>.</p></noscript>
     <form id="lead-form" method="post" action="/api/leads" class="lead-form" autocomplete="off" novalidate>
+      <fieldset><legend>So erreichen wir Sie</legend>
+        <p id="callback-context" class="fine" hidden></p>
+        <label id="callback-draft-choice" hidden><input type="checkbox" id="callback-draft"> Meine ausgefüllten Auftragsdetails für diesen Rückruf mitschicken</label>
+        <label for="name">Ihr Name <span>*</span></label><input id="name" name="name" required maxlength="90" autocomplete="name">
+        <div id="method-field">
+          <div class="radiotitle" id="pref-label">Wie möchten Sie Ihre Rückmeldung erhalten?</div>
+          <div class="radio-row" role="radiogroup" aria-labelledby="pref-label">
+            <label><input type="radio" name="contactMethod" value="phone" checked> Telefon</label>
+            <label><input type="radio" name="contactMethod" value="email"> E-Mail</label>
+          </div>
+        </div>
+        <div class="fields">
+          <div><label for="phone">Ihre Telefonnummer <span id="phone-rule">*</span></label><input name="phone" id="phone" type="tel" required minlength="6" maxlength="40" autocomplete="tel"></div>
+          <div><label for="email">Ihre E-Mail-Adresse <span id="email-rule">(optional)</span></label><input name="email" id="email" type="email" maxlength="200" autocomplete="email"></div>
+        </div>
+        <div id="callback-window" hidden><label for="callback-time">Wann erreichen wir Sie gut? (optional)</label>
+          <input name="callbackTime" id="callback-time" maxlength="80" placeholder="Zum Beispiel werktags ab 14 Uhr" disabled>
+        </div>
+        <div class="honeypot" aria-hidden="true"><label for="website">Website</label><input name="website" id="website" tabindex="-1" autocomplete="off"></div>
+      </fieldset>
       <label class="business-toggle"><input id="business-mode" type="checkbox"> Ich frage für eine Firma oder Hausverwaltung an</label>
       <fieldset id="business-fields" disabled hidden><legend>Firmenanfrage</legend>
-        <label for="business-company">Unternehmen oder Hausverwaltung <span id="business-name-rule">*</span></label>
+        <label for="business-company">Unternehmen oder Hausverwaltung (optional)</label>
         <input id="business-company" maxlength="140" autocomplete="organization">
         <details id="business-options" class="inquiry-files"><summary>Angaben für Einkauf und Objektleitung <small>(optional)</small></summary>
           <div class="fields">
@@ -22,11 +42,12 @@
           <textarea id="business-recipient" data-business="recipient" rows="2" maxlength="160"></textarea>
         </details>
       </fieldset>
-      <fieldset id="project-fields" disabled><legend>Ihr Vorhaben</legend>
+      <details id="project-options" class="project-options"><summary id="project-summary">Auftragsdetails und Fotos ergänzen (optional)</summary>
+      <fieldset id="project-fields" disabled><legend>Ihr Vorhaben (optional)</legend>
         <div class="fields">
-          <div><label for="service">Welche Hilfe wünschen Sie? <span>*</span></label>
-            <select id="service" name="service" required>
-              <option value="" disabled selected>Bitte auswählen</option>
+          <div><label for="service">Welche Hilfe wünschen Sie?</label>
+            <select id="service" name="service">
+              <option value="">Noch offen</option>
               <option value="entruempelung">Entrümpelung planen</option><option value="entsorgung">Entsorgung anfragen</option>
               <option value="umzug">Privatumzug</option><option value="seniorenumzug">Seniorenumzug</option>
               <option value="moebeltaxi">Möbeltaxi</option><option value="transport">Transportanteil bei Wohnungsauflösung</option>
@@ -46,26 +67,7 @@
           <ul></ul><progress max="1" hidden></progress><p role="status" aria-live="polite"></p><small data-file-time aria-hidden="true" hidden></small>
         </details>
       </fieldset>
-      <fieldset><legend>So erreichen wir Sie</legend>
-        <p id="callback-context" class="fine" hidden></p>
-        <label id="callback-draft-choice" hidden><input type="checkbox" id="callback-draft"> Meine ausgefüllten Auftragsdetails für diesen Rückruf mitschicken</label>
-        <label for="name">Ihr Name <span>*</span></label><input id="name" name="name" required maxlength="90" autocomplete="name">
-        <div id="method-field">
-          <div class="radiotitle" id="pref-label">Gewünschte Rückmeldung <span>*</span></div>
-          <div class="radio-row" role="radiogroup" aria-labelledby="pref-label">
-            <label><input type="radio" name="contactMethod" value="phone" checked> Telefon</label>
-            <label><input type="radio" name="contactMethod" value="email"> E-Mail</label>
-          </div>
-        </div>
-        <div class="fields">
-          <div><label for="phone">Ihre Telefonnummer <span id="phone-rule">*</span></label><input name="phone" id="phone" type="tel" required minlength="6" maxlength="40" autocomplete="tel"></div>
-          <div><label for="email">Ihre E-Mail-Adresse <span id="email-rule">(optional)</span></label><input name="email" id="email" type="email" maxlength="200" autocomplete="email"></div>
-        </div>
-        <div id="callback-window" hidden><label for="callback-time">Wann erreichen wir Sie gut? (optional)</label>
-          <input name="callbackTime" id="callback-time" maxlength="80" placeholder="Zum Beispiel werktags ab 14 Uhr" disabled>
-        </div>
-        <div class="honeypot" aria-hidden="true"><label for="website">Website</label><input name="website" id="website" tabindex="-1" autocomplete="off"></div>
-      </fieldset>
+      </details>
       <p class="fine">Mit * markierte Felder sind erforderlich. Wir verwenden Ihre Kontaktdaten für diese Anfrage. <a href="/datenschutz/">Datenschutz</a></p>
       <button class="button js-only" type="submit" id="send-lead" disabled>Musteranfrage prüfen</button>
       <p id="form-result" role="status" aria-live="polite" tabindex="-1"></p>

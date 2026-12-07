@@ -408,11 +408,12 @@ function enableInquiry(form, contexts, draftTools, fileBox, mountBusinessInquiry
   const initialService = pageInterest || business.initialService || ({sofa:'entsorgung',keller:'entruempelung',kleinumzug:'umzug',entsorgung:'entsorgung',entruempelung:'entruempelung',umzug:'umzug'})[requestedTopic];
   const pack = contexts.length || Object.hasOwn(clearance,initialService) ? null : params.get('paket');
   const requestedService = Object.hasOwn(packageLabels,pack) ? serviceForPackage(pack,initialService) : initialService;
-  const serviceOption = Array.from(service.options).find(o => o.value === requestedService);
+  const serviceOption = Array.from(service.options).find(o => o.value && o.value === requestedService);
   if (serviceOption) service.value = requestedService;
   business.update();
   const phone = form.elements.phone;
   const email = form.elements.email;
+  const name = form.elements.namedItem('name');
   const summary = document.querySelector('#form-result');
   const submit = document.querySelector('#send-lead');
   const details = form.elements.details;
@@ -421,11 +422,14 @@ function enableInquiry(form, contexts, draftTools, fileBox, mountBusinessInquiry
   const guideNote = () => guide ? 'Anfrage zu „' + guide.label + '“.' : '';
   draftTools.recoverHandoff(service.value);
   const editor = callback ? null : draftTools.inquiryScope(document.querySelector('#inquiry-job-scope'),service.value,() => new URLSearchParams(location.search));
-  const savedForCallback = callback ? draftTools.completeDraft(service.value) : null;
+  const savedForCallback = callback ? draftTools.savedScope(service.value) : null;
   const callbackFacts = callback ? draftTools.currentFacts(service.value,savedForCallback) : null;
   document.querySelector('#callback-draft-choice').hidden = !savedForCallback && !callbackFacts;
   function showServiceFields() {
     const topic = Object.hasOwn(clearance,service.value) ? clearance[service.value] : null;
+    document.querySelector('#project-summary').textContent = service.value
+      ? service.selectedOptions[0].label + ' · Details und Fotos (optional)'
+      : 'Auftragsdetails und Fotos ergänzen (optional)';
     scope.textContent = [guideNote(), topic?.scope].filter(Boolean).join(' ');
     scope.hidden = !scope.textContent;
     fileBox?.showGuidance?.(service.value,guide?.slug || business.project);
@@ -463,6 +467,7 @@ function enableInquiry(form, contexts, draftTools, fileBox, mountBusinessInquiry
     document.querySelector('.inquiry-heading .crumb span:last-child').textContent = 'Rückruf';
     const project = document.querySelector('#project-fields');
     project.hidden = project.disabled = true;
+    document.querySelector('#project-options').hidden = true;
     form.elements.contactMethod.value = 'phone';
     document.querySelector('#method-field').hidden = true;
     document.querySelector('#callback-window').hidden = false;
@@ -546,6 +551,7 @@ function enableInquiry(form, contexts, draftTools, fileBox, mountBusinessInquiry
   }
   form.querySelectorAll('[name="contactMethod"]').forEach(r => r.addEventListener('change', selectContact));
   selectContact();
+  name.addEventListener('input', () => name.setCustomValidity(''));
   phone.addEventListener('input', () => phone.setCustomValidity(''));
   email.addEventListener('input', () => email.setCustomValidity(''));
   let lastPayload = '';
@@ -587,11 +593,11 @@ function enableInquiry(form, contexts, draftTools, fileBox, mountBusinessInquiry
   form.addEventListener('submit', async event => {
     event.preventDefault();
     if (submit.disabled) return;
-    if (business.toggle.checked && !form.querySelector('#business-company').reportValidity()) return;
-    if (!callback && (!service.reportValidity() || !editor.validate())) return;
+    name.setCustomValidity(name.value.trim() ? '' : 'Bitte geben Sie Ihren Namen ein.');
     if ((phone.required || phone.value.trim()) && !telephoneLooksValid(phone.value)) phone.setCustomValidity('Bitte geben Sie eine erreichbare Telefonnummer mit Vorwahl ein.');
     if ((email.required || email.value.trim()) && !/^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/.test(email.value.trim())) email.setCustomValidity('Bitte prüfen Sie Ihre E-Mail-Adresse.');
     if (!form.reportValidity()) return;
+    if (!callback && !editor.validate()) return;
     summary.textContent = '';
     submit.disabled = true;
     try {

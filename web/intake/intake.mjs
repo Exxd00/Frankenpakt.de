@@ -96,7 +96,6 @@ export function createCloudIntake(env,fetcher=fetch){
         try{fields=JSON.parse(body.toString('utf8'));}catch{throw new InputError('Ungültige Anfrage.');}
       }else throw new InputError('Unbekanntes Anfrageformat.',415);
       const lead=validate(fields);
-      if(lead.service!=='rueckruf'&&!lead.jobScope)throw new InputError('Bitte die Auftragsdetails vervollständigen.');
       if(test&&(lead.name!=='FrankenPackt Systemtest'||lead.contact!=='test@example.invalid'))throw new InputError('Nur freigegebene Testdaten.');
       const {attribution,...submission}=lead;
       const fingerprint=digest(JSON.stringify([submission,files.map(f=>[f.name,f.mime,f.digest])]));

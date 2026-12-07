@@ -124,7 +124,7 @@ Beträge im Beispiel sind Testwerte. Für `qualified` müssen Einsatzort, Umfang
 
 ## Telefon und mehrere Kontaktwege
 
-Für ein tatsächliches Telefongespräch oder eine Kleinanzeigen-Anfrage kann `node ops.mjs record` eine einzelne JSON-Anfrage von der Standardeingabe lesen. Kontaktweg, Name, Leistung und Start-PLZ sind erforderlich. `source` stammt aus einer zuordenbaren Anzeige oder der Auskunft des Kunden. Quelle sonst `unbekannt` lassen. Personenbezogene Daten über die geschützte Eingabe am Arbeitsplatz bearbeiten. Ein Klick auf die Telefonnummer, ein verpasster Anruf ohne Zuordnung oder ein unbekannter Anschluss begründet keinen Auftrag.
+Für ein tatsächliches Telefongespräch oder eine Kleinanzeigen-Anfrage kann `node ops.mjs record` eine einzelne JSON-Anfrage von der Standardeingabe lesen. Name und eine zum gewählten Kontaktweg passende Telefonnummer oder E-Mail-Adresse genügen. Leistung und Start-PLZ können ergänzt werden. `source` stammt aus einer zuordenbaren Anzeige oder der Auskunft des Kunden. Quelle sonst `unbekannt` lassen. Personenbezogene Daten über die geschützte Eingabe am Arbeitsplatz bearbeiten. Ein Klick auf die Telefonnummer, ein verpasster Anruf ohne Zuordnung oder ein unbekannter Anschluss begründet keinen Auftrag.
 
 Eine kurze Rückrufbitte über die Website benötigt Name und Telefonnummer. Terminwunsch, Nachricht und PLZ sind freiwillig. Eine übermittelte Telefonnummer als gewünschter Antwortweg im ausführlichen Formular erzeugt ebenfalls einen Rückrufwunsch. Die Dankeseite wird nach erfolgreicher Annahme gezeigt. Das erneute Laden dieser Seite zählt keinen zweiten Eingang.
 

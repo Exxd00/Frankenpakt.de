@@ -16,6 +16,10 @@ function button(label,cls) {
   const el=element('button',cls,label);
   el.type='button';return el;
 }
+function enteredRows(rows) {
+  const entered=rows.filter(row=>Object.values(row).some(value=>typeof value==='string' && value.trim()));
+  return entered.length?JSON.stringify(entered):'';
+}
 export function mountJobScope(container,{service='',initial=null,onChange=()=>{}}={}) {
   const prefix='job-scope-'+(++instance)+'-';
   let fields={},groups=[],controls=new Map(),attempted=new Set();
@@ -44,20 +48,19 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
     for(const group of groups){
       group.el.hidden=!active(group.when);
       if(group.el.hidden)continue;
-      let completed=0,total=0;
+      let entered=0;
       for(const d of group.fields){
         const view=controls.get(d.key);
         const visible=active(d.when);
         view.wrap.hidden=!visible;
         if(!visible)continue;
-        if(d.required){total++;if(!errors[d.key])completed++;}
+        if(scope.fields[d.key])entered++;
         const message=attempted.has(group.key)?errors[d.key]:'';
         view.err.textContent=message||'';
         view.err.hidden=!message;
         view.input.setAttribute('aria-invalid',message?'true':'false');
       }
-      group.badge.textContent=completed===total?'Vollständig':completed+' / '+total;
-      group.badge.setAttribute('aria-label',completed+' von '+total+' Pflichtangaben ausgefüllt');
+      group.badge.textContent=entered?(entered===1?'1 Angabe':entered+' Angaben'):'Optional';
     }
     if(planning){
       const lines=scopePlanningLines(scope,readItems(scope.fields.items));
@@ -80,6 +83,8 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
       const d=group.fields.find(d=>errors[d.key]&&active(d.when));
       if(d){
         if(focus){
+          const outer=container.closest('#project-options');
+          if(outer)outer.open=true;
           group.el.open=true;
           const {wrap,input}=controls.get(d.key);
           const first=['items','rooms'].includes(d.type)?wrap.querySelector('select, input, button'):d.type==='multiple'?wrap.querySelector('input'):input;
@@ -92,7 +97,7 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
   }
   function inventory(d,id) {
     const wrap=element('div','job-scope-field job-scope-wide');
-    const head=element('div','job-scope-label',d.label+' *');head.id=id+'-label';
+    const head=element('div','job-scope-label',d.label);head.id=id+'-label';
     const input=element('div','job-scope-inventory');input.setAttribute('role','group');
     input.setAttribute('aria-labelledby',head.id);
     let rows=readItems(fields[d.key]).map(r=>({...r}));
@@ -102,7 +107,7 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
     const err=element('p','job-scope-error');err.id=id+'-error';err.hidden=true;
     input.setAttribute('aria-describedby',err.id);
     wrap.append(add,err);
-    function store(){change(d.key,JSON.stringify(rows));}
+    function store(){change(d.key,enteredRows(rows));}
     function draw(){
       input.replaceChildren();
       for(const [index,row] of rows.entries()){
@@ -119,10 +124,6 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
           el.value=row[key]||'';
           el.addEventListener(choices?'change':'input',()=>{
             row[key]=el.value;
-            if(key==='type'){
-              grid.querySelector('[data-size] span').textContent='Maße L × B × H (cm)'+(['bulky','furniture','appliance'].includes(row.type)?' *':' (optional)');
-              grid.querySelector('[data-weight] span').textContent='Gewicht je Stück (kg)'+(row.type==='bulky'?' *':' (optional)');
-            }
             store();
           });
           if(key==='size')el.placeholder='180 × 80 × 45';
@@ -130,11 +131,11 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
           holder.setAttribute('data-'+key,'');
           holder.append(title,el);grid.append(holder);
         }
-        part('type','Art *',itemTypes);part('quantity','Anzahl *',null,4);part('name','Bezeichnung *',null);
-        if(!movingServices.includes(service))part('destination','Verbleib *',destinations);
-        part('size','Maße L × B × H (cm)'+(['bulky','furniture','appliance'].includes(row.type)?' *':' (optional)'),null,80);
-        part('weight','Gewicht je Stück (kg)'+(row.type==='bulky'?' *':' (optional)'),null,40);
-        const note=element('p','job-scope-hint','Maße und Gewicht dürfen geschätzt werden. Falls nicht ermittelbar, „unbekannt“ eintragen.');
+        part('type','Art',itemTypes);part('quantity','Anzahl',null,4);part('name','Bezeichnung',null);
+        if(!movingServices.includes(service))part('destination','Verbleib',destinations);
+        part('size','Maße L × B × H (cm)',null,80);
+        part('weight','Gewicht je Stück (kg)',null,40);
+        const note=element('p','job-scope-hint','Bei Maßen und Gewicht genügt eine Schätzung.');
         line.append(grid);
         line.append(note);
         if(rows.length>1){
@@ -162,7 +163,7 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
     const add=button('Raum hinzufügen','job-scope-link');
     const err=element('p','job-scope-error');err.id=id+'-error';input.setAttribute('aria-describedby',err.id);
     let rows=readItems(fields[d.key]).map(r=>({...r}));
-    const store=()=>change(d.key,rows.length?JSON.stringify(rows):'');
+    const store=()=>change(d.key,enteredRows(rows));
     function render(){
       input.replaceChildren();
       for(const [i,row] of rows.entries()){
@@ -195,7 +196,7 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
     if(d.type==='rooms')return roomList(d,id);
     const wrap=element('div','job-scope-field'+(['multiple','textarea'].includes(d.type)?' job-scope-wide':''));
     const multiple=d.type==='multiple';
-    const label=element(multiple?'div':'label','job-scope-label',d.label+(d.required?' *':''));
+    const label=element(multiple?'div':'label','job-scope-label',d.label);
     const el=element(multiple?'div':d.type==='select'?'select':d.type==='textarea'?'textarea':'input');
     el.id=id;wrap.append(label,el);
     if(multiple){
@@ -216,7 +217,6 @@ export function mountJobScope(container,{service='',initial=null,onChange=()=>{}
       }
     }else{
       label.htmlFor=id;
-      el.setAttribute('aria-required',String(d.required));
       if(d.type==='select')options(el,d.options);
       else if(d.type==='textarea')el.rows=2;
       else{el.type=d.type==='date'?'date':'text';if(['integer','zip'].includes(d.type))el.inputMode='numeric';if(d.type==='decimal')el.inputMode='decimal';}
